@@ -10,6 +10,16 @@ function quoteCmdArgument(value) {
   return `"${argument.replaceAll('"', '""')}"`;
 }
 
+export function windowsCommandArguments(command, args = []) {
+  const commandText = String(command);
+  const quotedCommand = quoteCmdArgument(commandText);
+  const quotedArgs = args.map(quoteCmdArgument);
+  if (/\s/.test(commandText)) {
+    return ["/d", "/s", "/c", `"${[quotedCommand, ...quotedArgs].join(" ")}"`];
+  }
+  return ["/d", "/c", [commandText, ...quotedArgs].join(" ")];
+}
+
 export function isolatedCheckEnvironment(stateDir) {
   const safeNames = ["PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP"];
   const env = {};
@@ -28,9 +38,10 @@ export function runCommand(command, args = [], options = {}) {
   const { cwd, env = process.env, timeoutMs = 30000, input, captureOutput = true, trimOutput = true } = options;
   let executable = command;
   let executableArgs = args;
-  if (process.platform === "win32" && /\.(?:cmd|bat)$/i.test(command)) {
+  const windowsBatchCommand = process.platform === "win32" && /\.(?:cmd|bat)$/i.test(command);
+  if (windowsBatchCommand) {
     executable = process.env.ComSpec || "cmd.exe";
-    executableArgs = ["/d", "/s", "/c", [command, ...args].map(quoteCmdArgument).join(" ")];
+    executableArgs = windowsCommandArguments(command, args);
   }
 
   return new Promise((resolve, reject) => {
@@ -38,6 +49,7 @@ export function runCommand(command, args = [], options = {}) {
       cwd,
       env,
       shell: false,
+      windowsVerbatimArguments: windowsBatchCommand,
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"]
     });

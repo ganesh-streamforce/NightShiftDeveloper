@@ -1,6 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isolatedCheckEnvironment, runCommand } from "../src/process.mjs";
+import { isolatedCheckEnvironment, runCommand, windowsCommandArguments } from "../src/process.mjs";
+
+test("Windows command arguments use safe cmd quoting for bare and spaced executables", () => {
+  assert.deepEqual(windowsCommandArguments("npm.cmd", ["run", "test"]), [
+    "/d", "/c", 'npm.cmd "run" "test"'
+  ]);
+  assert.deepEqual(windowsCommandArguments("C:\\Program Files\\npm.cmd", ["run", "test"]), [
+    "/d", "/s", "/c", '""C:\\Program Files\\npm.cmd" "run" "test""'
+  ]);
+  assert.throws(() => windowsCommandArguments("npm.cmd", ["run", "test&echo unsafe"]), /unsupported shell metacharacters/);
+});
+
+test("Windows command runner launches npm batch files", { skip: process.platform !== "win32" }, async () => {
+  const output = await runCommand("npm.cmd", ["--version"]);
+  assert.match(output, /^\d+\.\d+\.\d+/);
+});
 
 test("test command environment excludes application credentials", () => {
   const original = process.env.GITHUB_TOKEN;

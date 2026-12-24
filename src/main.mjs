@@ -95,7 +95,19 @@ async function runService({ once }) {
 }
 
 const args = process.argv.slice(2);
-if (args.includes("--diagnose-model")) {
+const usage = `Usage: node src/main.mjs [options]
+
+By default, poll for ready GitHub issues continuously.
+
+Options:
+  --once             Poll once, then exit
+  --diagnose-model   Check the configured Omega model provider
+  -h, --help         Show this help message
+`;
+
+if (args.includes("--help") || args.includes("-h")) {
+  process.stdout.write(usage);
+} else if (args.includes("--diagnose-model")) {
   const diagnosticCategories = new Set([
     "authentication", "credit_limit", "model_unavailable", "rate_limited", "timeout", "network_error", "unsupported_output", "provider_error"
   ]);
