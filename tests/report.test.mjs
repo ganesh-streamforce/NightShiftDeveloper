@@ -50,6 +50,23 @@ test("morning report gives a factual handover with PRs, blockers, gaps, and upti
   }
 });
 
+test("morning report preserves an opened PR when final workflow bookkeeping fails", () => {
+  const events = [
+    { event: "issue_started", issue_number: 9, issue_title: "Fix login links", _time: now.getTime() - 5000 },
+    { event: "stage_finished", issue_number: 9, stage: "checks", status: "passed", _time: now.getTime() - 4000 },
+    { event: "stage_finished", issue_number: 9, stage: "pull_request", status: "opened", pull_request_url: "https://github.com/example/store/pull/19", _time: now.getTime() - 3000 },
+    { event: "issue_skipped", issue_number: 9, reason_code: "workflow_failed", _time: now.getTime() - 2000 },
+    { event: "issue_workflow_finished", issue_number: 9, status: "failed", reason_code: "workflow_failed", _time: now.getTime() - 1000 }
+  ];
+  const result = renderMorningReport({ repository: "example/store", events, now, lookbackHours: 6 });
+
+  assert.equal(result.stats.opened, 1);
+  assert.equal(result.stats.skipped, 0);
+  assert.equal(result.stats.failed, 1);
+  assert.match(result.markdown, /https:\/\/github\.com\/example\/store\/pull\/19/);
+  assert.match(result.markdown, /final workflow bookkeeping failed/);
+});
+
 test("morning report states clearly when the ready queue was empty", () => {
   const events = [
     { event: "poll_completed", issue_count: 0, _time: now.getTime() - 1 },

@@ -45,6 +45,35 @@ test("client checkout verification refuses hosting or mismatched push remotes be
   assert.equal(calls.some((args) => args[0] === "fetch" || args[0] === "worktree"), false);
 });
 
+test("an existing issue worktree from a different repository is rejected", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "nightshift-wrong-worktree-test-"));
+  const worktreesDir = path.join(directory, "worktrees");
+  const wrongWorktree = path.join(worktreesDir, "issue-8");
+  const calls = [];
+  try {
+    await mkdir(wrongWorktree, { recursive: true });
+    const git = createGit({
+      repository: "client/project",
+      repositoryPath: path.join(directory, "client"),
+      worktreesDir,
+      commandTimeoutMs: 1000,
+      gitCommand: "git",
+      gitRemote: "origin"
+    }, async (_command, args, options) => {
+      calls.push({ args, cwd: options.cwd });
+      if (args[0] === "fetch") return "";
+      if (args[0] === "rev-parse") return "autofix/issue-8";
+      if (args[0] === "remote") return "https://github.com/hosting/agent.git";
+      return "";
+    });
+
+    await assert.rejects(git.createIssueWorktree(8, "main"), (error) => error.code === "client_repository_mismatch");
+    assert.equal(calls.some(({ args }) => args[0] === "worktree"), false);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("issue branch planning, commit retry, and push arguments are idempotent", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "nightshift-git-test-"));
   const repositoryPath = path.join(directory, "repo");

@@ -103,7 +103,7 @@ function collectIssues(events) {
   const getIssue = (event) => {
     if (!validIssueNumber(event.issue_number)) return null;
     const number = Number(event.issue_number);
-    const issue = issues.get(number) || { number, title: "", stages: {}, outcome: "incomplete" };
+    const issue = issues.get(number) || { number, title: "", stages: {}, outcome: "incomplete", prOpened: false, workflowFailed: false, wasSkipped: false };
     if (typeof event.issue_title === "string" && event.issue_title) issue.title = event.issue_title;
     issues.set(number, issue);
     return issue;
@@ -115,21 +115,34 @@ function collectIssues(events) {
     if (event.event === "stage_finished" && typeof event.stage === "string") {
       issue.stages[event.stage] = { status: String(event.status || "unknown"), reason: safeReason(event.reason_code) };
       if (event.stage === "finish") {
-        issue.outcome = event.status === "opened" ? "open_pr" : event.status === "skipped" ? "skipped" : issue.outcome;
-        if (event.status === "skipped") issue.reason = safeReason(event.reason_code);
-        if (event.status === "opened" && validPullRequestUrl(event.pull_request_url)) {
-          issue.pullRequestUrl = event.pull_request_url;
+        if (event.status === "opened") {
+          issue.prOpened = true;
+          issue.outcome = "open_pr";
+          if (validPullRequestUrl(event.pull_request_url)) issue.pullRequestUrl = event.pull_request_url;
           if (typeof event.summary === "string") issue.summary = event.summary;
+        } else if (event.status === "skipped") {
+          issue.wasSkipped = true;
+          if (!issue.prOpened && !issue.workflowFailed) issue.outcome = "skipped";
+          issue.reason = safeReason(event.reason_code);
         }
+      }
+      if (event.stage === "pull_request" && event.status === "opened") {
+        issue.prOpened = true;
+        issue.outcome = "open_pr";
+        if (validPullRequestUrl(event.pull_request_url)) issue.pullRequestUrl = event.pull_request_url;
+        if (typeof event.summary === "string") issue.summary = event.summary;
       }
       if (event.stage === "checks" && event.status !== "passed") issue.reason = safeReason(event.reason_code);
     } else if (event.event === "issue_skipped") {
-      issue.outcome = "skipped";
+      issue.wasSkipped = true;
+      if (!issue.prOpened && !issue.workflowFailed) issue.outcome = "skipped";
       issue.reason = safeReason(event.reason_code);
     } else if (event.event === "issue_workflow_finished" && event.status === "failed") {
+      issue.workflowFailed = true;
       issue.outcome = "failed";
       issue.reason = safeReason(event.reason_code);
     } else if (["pull_request_opened", "pull_request_reconciled"].includes(event.event)) {
+      issue.prOpened = true;
       issue.outcome = "open_pr";
       issue.pullRequestUrl = validPullRequestUrl(event.pull_request_url) ? event.pull_request_url : "";
       if (typeof event.summary === "string") issue.summary = event.summary;
@@ -145,9 +158,9 @@ export function renderMorningReport({ repository, events, now = new Date(), look
   const polls = windowEvents.filter((event) => event.event === "poll_completed");
   const pollFailures = windowEvents.filter((event) => event.event === "poll_failed");
   const issues = collectIssues(windowEvents);
-  const opened = issues.filter((issue) => issue.outcome === "open_pr");
-  const skipped = issues.filter((issue) => issue.outcome === "skipped");
-  const failed = issues.filter((issue) => issue.outcome === "failed");
+  const opened = issues.filter((issue) => issue.prOpened || issue.outcome === "open_pr");
+  const skipped = issues.filter((issue) => issue.wasSkipped && !issue.prOpened && !issue.workflowFailed);
+  const failed = issues.filter((issue) => issue.workflowFailed || issue.outcome === "failed");
   const incomplete = issues.filter((issue) => issue.outcome === "incomplete");
   const completedChecks = windowEvents.filter((event) => event.event === "stage_finished" && event.stage === "checks" && event.status === "passed").length;
   const sonarEvents = windowEvents.filter((event) => ["sonarqube_quality_gate", "sonar_quality_gate"].includes(event.event));
@@ -180,8 +193,9 @@ export function renderMorningReport({ repository, events, now = new Date(), look
         ? ` — [Review pull request](${issue.pullRequestUrl})`
         : " — a pull request was opened/reconciled; URL not present in the log";
       const checks = issue.stages.checks?.status === "passed" ? " — automated checks passed" : "";
+      const workflowFailure = issue.workflowFailed ? ` — final workflow bookkeeping failed (${safeReason(issue.reason)})` : "";
       const summary = issue.summary ? ` — ${markdownText(issue.summary, 300)}` : "";
-      lines.push(`- ${issueLine(issue)}${pr}${checks}${summary}`);
+      lines.push(`- ${issueLine(issue)}${pr}${checks}${summary}${workflowFailure}`);
     }
   } else if (completedChecks) {
     lines.push(`- Automated checks passed for ${completedChecks} issue run${completedChecks === 1 ? "" : "s"}.`);

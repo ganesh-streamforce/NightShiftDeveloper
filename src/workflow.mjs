@@ -30,7 +30,7 @@ export function createIssueWorkflow(core, handlers) {
     makeTool(core, "commit_issue_fix", "Commit only a reviewed change after all checks pass.", { checksStatus: "string", checksReasonCode: "string", issueJson: "string", worktreePath: "string" }, handlers.commit, { idempotent: true }),
     makeTool(core, "push_issue_branch", "Push the issue branch; never merge it.", { issueJson: "string", commitStatus: "string", commitReasonCode: "string", worktreePath: "string", branch: "string" }, handlers.push, { idempotent: true }),
     makeTool(core, "open_issue_pull_request", "Validation/PR role: idempotently open or reuse the issue pull request; never merge.", { pushStatus: "string", pushReasonCode: "string", issueJson: "string", branch: "string", baseBranch: "string", summary: "string" }, handlers.openPullRequest, { idempotent: true }),
-    makeTool(core, "finish_issue_run", "Record a safe skip or a newly opened pull request on the issue.", { prStatus: "string", prUrl: "string", issueJson: "string", reasonCode: "string" }, handlers.finish),
+    makeTool(core, "finish_issue_run", "Record a safe skip or a newly opened pull request on the issue.", { prStatus: "string", prUrl: "string", issueJson: "string", reasonCode: "string", summary: "string" }, handlers.finish),
     makeTool(core, "remember_issue_learning", "Store a screened, reusable learning in Omega memory.", { prStatus: "string", issueJson: "string", learningsJson: "string" }, handlers.remember, { idempotent: true })
   ];
 
@@ -261,7 +261,10 @@ export function createIssueHandlers({ config, git, github, memory, logger, runId
       if (pushStatus !== "pushed") return failedStep({ reasonCode: pushReasonCode });
       const pullRequest = await github.openPullRequest({ issue, branch, base: baseBranch, summary });
       if (pullRequest.status === "skipped") return { status: "skipped", reasonCode: pullRequest.reasonCode, url: "" };
-      await logStage(issue, "pull_request", "opened");
+      await logStage(issue, "pull_request", "opened", undefined, {
+        pull_request_url: pullRequest.url || "",
+        summary: safeSummary(summary, 300)
+      });
       return { status: "opened", url: pullRequest.url || "", reasonCode: "" };
     },
 

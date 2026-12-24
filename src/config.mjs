@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import path from "node:path";
 
 export class ConfigurationError extends Error {
@@ -41,11 +42,13 @@ export function loadConfig(env = process.env, cwd = process.cwd()) {
 
   const repositoryPath = path.resolve(env.CLIENT_REPOSITORY_PATH || env.REPOSITORY_PATH || cwd);
   const stateDir = path.resolve(env.STATE_DIR || path.join(cwd, ".nightshift-agent"));
+  const repositorySlug = repository.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const repositoryKey = createHash("sha256").update(repository.toLowerCase()).digest("hex").slice(0, 12);
   return {
     repository,
     repositoryPath,
     stateDir,
-    worktreesDir: path.join(stateDir, "worktrees"),
+    worktreesDir: path.join(stateDir, "worktrees", `${repositorySlug}-${repositoryKey}`),
     runStorePath: path.join(stateDir, "omega-workflows.sqlite"),
     memoryPath: path.join(stateDir, "learnings.json"),
     logsDir: path.join(stateDir, "logs"),

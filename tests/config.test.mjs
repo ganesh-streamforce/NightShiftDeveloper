@@ -25,6 +25,15 @@ test("service state can stay in the hosting checkout while Git uses the client c
   assert.equal(config.stateDir, path.resolve(hostPath, ".nightshift-agent"));
 });
 
+test("worktree storage is namespaced by client repository", () => {
+  const hostPath = path.join(os.tmpdir(), "nightshift-hosting-checkout");
+  const stateDir = path.join(hostPath, "shared-state");
+  const first = loadConfig({ ...baseEnv, STATE_DIR: stateDir }, hostPath);
+  const second = loadConfig({ ...baseEnv, CLIENT_GITHUB_REPOSITORY: "another/store", STATE_DIR: stateDir }, hostPath);
+  assert.notEqual(first.worktreesDir, second.worktreesDir);
+  assert.match(first.worktreesDir, /sample-project-[a-f0-9]{12}$/);
+});
+
 test("config parses explicit checks and uses safe defaults", () => {
   const config = loadConfig(baseEnv, "C:/work/project");
   assert.equal(config.repository, "sample/project");

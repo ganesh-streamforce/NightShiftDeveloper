@@ -49,27 +49,30 @@ export function createGit(config, executeCommand = runCommand) {
     timeoutMs: options.timeoutMs || config.commandTimeoutMs,
     env: options.env || process.env
   });
+  const verifyCheckout = async (cwd) => {
+    const expected = typeof config.repository === "string" ? config.repository.trim().toLowerCase() : "";
+    if (!/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/.test(expected)) throw clientRepositoryMismatch();
+    try {
+      const fetchOutput = await git(["remote", "get-url", "--all", config.gitRemote], cwd);
+      const pushOutput = await git(["remote", "get-url", "--push", "--all", config.gitRemote], cwd);
+      const remotes = [fetchOutput, pushOutput]
+        .flatMap((output) => String(output).split(/\r?\n/))
+        .map((remote) => remote.trim())
+        .filter(Boolean);
+      if (remotes.length === 0 || remotes.some((remote) => githubRepositoryFromRemote(remote) !== expected)) {
+        throw clientRepositoryMismatch();
+      }
+    } catch {
+      throw clientRepositoryMismatch();
+    }
+    return true;
+  };
 
   return {
     branchFor,
 
     async verifyClientRepository() {
-      const expected = typeof config.repository === "string" ? config.repository.trim().toLowerCase() : "";
-      if (!/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/.test(expected)) throw clientRepositoryMismatch();
-      try {
-        const fetchOutput = await git(["remote", "get-url", "--all", config.gitRemote]);
-        const pushOutput = await git(["remote", "get-url", "--push", "--all", config.gitRemote]);
-        const remotes = [fetchOutput, pushOutput]
-          .flatMap((output) => String(output).split(/\r?\n/))
-          .map((remote) => remote.trim())
-          .filter(Boolean);
-        if (remotes.length === 0 || remotes.some((remote) => githubRepositoryFromRemote(remote) !== expected)) {
-          throw clientRepositoryMismatch();
-        }
-      } catch {
-        throw clientRepositoryMismatch();
-      }
-      return true;
+      return verifyCheckout(config.repositoryPath);
     },
 
     async createIssueWorktree(issueNumber, baseBranch) {
@@ -78,13 +81,18 @@ export function createGit(config, executeCommand = runCommand) {
       await mkdir(config.worktreesDir, { recursive: true, mode: 0o700 });
       await git(["fetch", config.gitRemote, baseBranch, "--quiet"]);
 
+      let worktreeExists = true;
       try {
         await access(worktree);
-        const current = await git(["rev-parse", "--abbrev-ref", "HEAD"], worktree);
-        if (current !== branch) throw new Error("Existing worktree path belongs to another branch");
-        return { branch, worktree };
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
+        worktreeExists = false;
+      }
+      if (worktreeExists) {
+        const current = await git(["rev-parse", "--abbrev-ref", "HEAD"], worktree);
+        if (current !== branch) throw new Error("Existing worktree path belongs to another branch");
+        await verifyCheckout(worktree);
+        return { branch, worktree };
       }
 
       const localBranch = await git(["branch", "--list", branch]);
