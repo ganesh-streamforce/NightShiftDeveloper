@@ -13,7 +13,7 @@ NightShift automates small, repetitive developer tasks that arrive as GitHub iss
 - **Agent repository:** `NightShiftDeveloper`. Install and start the service here. Its `.env`, state database, logs, and morning reports stay here.
 - **Client repository:** the project the agent changes, currently `ganesh-streamforce/Onlineshopping`. Clone it locally, create issues there, and label opted-in issues `agent-ready`. Branches and PRs are created in this client repository.
 
-`CLIENT_GITHUB_REPOSITORY` selects the client on GitHub. `CLIENT_REPOSITORY_PATH` points to its local clone. Before polling, the service checks that the client's Git fetch and push remotes point to the configured GitHub repo; it refuses to run on a mismatch.
+`CLIENT_GITHUB_REPOSITORY` selects the client on GitHub. `CLIENT_REPOSITORY_PATH` points to its local clone. Before polling, the service checks that the client's Git fetch and push remotes point to the configured GitHub repo; it refuses to run on a mismatch. Worktrees are stored in a client-repository-specific subdirectory, and reused worktrees are checked again, so matching issue numbers cannot make the service reuse a worktree from the agent repo or another client.
 
 ## Prerequisites
 
@@ -102,7 +102,7 @@ Copy `.env.example` to `.env`, then set the client repository, checkout path, an
 | Variable | Required | Default / purpose |
 | --- | --- | --- |
 | `CLIENT_GITHUB_REPOSITORY` | Yes | Explicit client GitHub `owner/repo` to poll and update. The hosting environment's `GITHUB_REPOSITORY` is ignored. |
-| `CLIENT_REPOSITORY_PATH` | No | Local client clone for Git operations; defaults to the service working directory. The legacy `REPOSITORY_PATH` is accepted as a fallback. Fetch and push remotes must match `CLIENT_GITHUB_REPOSITORY`; a mismatch stops the service before polling or state creation. |
+| `CLIENT_REPOSITORY_PATH` | For separate repos | Local client clone for Git operations. It defaults to the service working directory only when the service checkout is also the client repo. The legacy `REPOSITORY_PATH` is accepted as a fallback. Fetch and push remotes must match `CLIENT_GITHUB_REPOSITORY`; a mismatch stops the service before polling or state creation. |
 | `STATE_DIR` | No | Durable Omega checkpoints, tool journal, learnings, worktrees, and logs; defaults to `.nightshift-agent`. Keep it persistent and access-controlled. |
 | `OMEGA_MODEL` | No | Omega `vendor:model` provider route; defaults to `openai:gpt-4o-mini`. The provider reads its vendor credential from the process environment. |
 | `AGENT_ISSUE_LABEL` | No | Opt-in queue label; default `agent-ready`. |
