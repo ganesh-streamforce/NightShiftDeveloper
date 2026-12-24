@@ -3,6 +3,45 @@ import path from "node:path";
 import { runCommand } from "./process.mjs";
 
 const branchFor = (number) => `autofix/issue-${number}`;
+const repositoryPart = /^[A-Za-z0-9_.-]+$/;
+
+function githubRepositoryFromRemote(remote) {
+  if (typeof remote !== "string") return null;
+  const value = remote.trim();
+  const scp = /^(?:[^@/:]+@)?github\.com:([^/]+)\/([^/]+)$/i.exec(value);
+  let owner;
+  let repository;
+  if (scp) {
+    [, owner, repository] = scp;
+  } else {
+    let parsed;
+    try {
+      parsed = new URL(value);
+    } catch {
+      return null;
+    }
+    if (!["http:", "https:", "ssh:", "git:"].includes(parsed.protocol)
+      || parsed.hostname.toLowerCase() !== "github.com" || parsed.search || parsed.hash) return null;
+    let pathname;
+    try {
+      pathname = decodeURIComponent(parsed.pathname);
+    } catch {
+      return null;
+    }
+    const parts = pathname.replace(/^\/+|\/+$/g, "").split("/");
+    if (parts.length !== 2) return null;
+    [owner, repository] = parts;
+  }
+  repository = repository.replace(/\.git$/i, "");
+  if (!repositoryPart.test(owner) || !repositoryPart.test(repository)) return null;
+  return `${owner}/${repository}`.toLowerCase();
+}
+
+function clientRepositoryMismatch() {
+  const error = new Error("Client checkout remotes do not match CLIENT_GITHUB_REPOSITORY.");
+  error.code = "client_repository_mismatch";
+  return error;
+}
 
 export function createGit(config, executeCommand = runCommand) {
   const git = (args, cwd = config.repositoryPath, options = {}) => executeCommand(config.gitCommand, args, {
@@ -13,6 +52,25 @@ export function createGit(config, executeCommand = runCommand) {
 
   return {
     branchFor,
+
+    async verifyClientRepository() {
+      const expected = typeof config.repository === "string" ? config.repository.trim().toLowerCase() : "";
+      if (!/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/.test(expected)) throw clientRepositoryMismatch();
+      try {
+        const fetchOutput = await git(["remote", "get-url", "--all", config.gitRemote]);
+        const pushOutput = await git(["remote", "get-url", "--push", "--all", config.gitRemote]);
+        const remotes = [fetchOutput, pushOutput]
+          .flatMap((output) => String(output).split(/\r?\n/))
+          .map((remote) => remote.trim())
+          .filter(Boolean);
+        if (remotes.length === 0 || remotes.some((remote) => githubRepositoryFromRemote(remote) !== expected)) {
+          throw clientRepositoryMismatch();
+        }
+      } catch {
+        throw clientRepositoryMismatch();
+      }
+      return true;
+    },
 
     async createIssueWorktree(issueNumber, baseBranch) {
       const branch = branchFor(issueNumber);

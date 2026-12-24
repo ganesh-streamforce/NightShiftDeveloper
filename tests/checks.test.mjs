@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { reviewChanges, detectChecks } from "../src/checks.mjs";
+import { access, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { reviewChanges, detectChecks, runChecks } from "../src/checks.mjs";
 import { runCommand } from "../src/process.mjs";
 
 async function createCommittedRepository() {
@@ -36,4 +36,29 @@ test("change review blocks secret-bearing and protected-path changes", async () 
 
 test("an explicitly empty check allowlist does not run arbitrary commands", async () => {
   assert.deepEqual(await detectChecks(os.tmpdir(), []), []);
+});
+
+test("runChecks installs locked npm dependencies in the client worktree and removes them afterward", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "nightshift-check-deps-test-"));
+  const stateDir = path.join(directory, "state");
+  const calls = [];
+  try {
+    await writeFile(path.join(directory, "package.json"), JSON.stringify({ scripts: { lint: "eslint ." } }));
+    await writeFile(path.join(directory, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: {} }));
+
+    const result = await runChecks({ checks: null, stateDir, checkTimeoutMs: 1000 }, directory, async (command, args) => {
+      calls.push([command, args]);
+      if (args[0] === "ci") await mkdir(path.join(directory, "node_modules"));
+    });
+
+    const manager = process.platform === "win32" ? "npm.cmd" : "npm";
+    assert.deepEqual(result, { status: "passed", checkCount: 1 });
+    assert.deepEqual(calls, [
+      [manager, ["ci", "--ignore-scripts", "--no-audit", "--no-fund"]],
+      [manager, ["run", "lint"]]
+    ]);
+    await assert.rejects(access(path.join(directory, "node_modules")), { code: "ENOENT" });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

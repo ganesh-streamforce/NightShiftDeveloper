@@ -116,7 +116,8 @@ export function createIssueWorkflow(core, handlers) {
           prStatus: "{{nodes.pull_request.content.status}}",
           prUrl: "{{nodes.pull_request.content.url}}",
           issueJson: "{{input.issueJson}}",
-          reasonCode: "{{nodes.pull_request.content.reasonCode}}"
+          reasonCode: "{{nodes.pull_request.content.reasonCode}}",
+          summary: "{{nodes.implement.content.summary}}"
         }
       }),
       core.toolStep("remember", "remember_issue_learning", {
@@ -148,12 +149,13 @@ export function createIssueWorkflow(core, handlers) {
 }
 
 export function createIssueHandlers({ config, git, github, memory, logger, runId }) {
-  const logStage = async (issue, stage, status, reasonCode) => logger.write("stage_finished", {
+  const logStage = async (issue, stage, status, reasonCode, extra = {}) => logger.write("stage_finished", {
     run_id: runId,
     issue_number: issue.number,
     stage,
     status,
-    ...(reasonCode ? { reason_code: reasonCode } : {})
+    ...(reasonCode ? { reason_code: reasonCode } : {}),
+    ...extra
   });
 
   return {
@@ -263,11 +265,20 @@ export function createIssueHandlers({ config, git, github, memory, logger, runId
       return { status: "opened", url: pullRequest.url || "", reasonCode: "" };
     },
 
-    async finish({ prStatus, prUrl, issueJson, reasonCode }) {
+    async finish({ prStatus, prUrl, issueJson, reasonCode, summary }) {
       const issue = parse(issueJson);
       if (prStatus === "opened") {
         await github.markPullRequestOpened(issue.number, prUrl);
-        await logStage(issue, "finish", "opened");
+        await logger.write("pull_request_opened", {
+          issue_number: issue.number,
+          issue_title: safeSummary(issue.title, 180),
+          pull_request_url: prUrl,
+          summary: safeSummary(summary, 300)
+        });
+        await logStage(issue, "finish", "opened", undefined, {
+          pull_request_url: prUrl,
+          summary: safeSummary(summary, 300)
+        });
         return { status: "opened", url: prUrl, reasonCode: "" };
       }
       const safeReason = /^[a-z0-9_]+$/.test(reasonCode || "") ? reasonCode : "manual_review_required";

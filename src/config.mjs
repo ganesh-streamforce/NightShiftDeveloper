@@ -27,9 +27,9 @@ function positiveInteger(name, value, fallback) {
 }
 
 export function loadConfig(env = process.env, cwd = process.cwd()) {
-  const repository = env.GITHUB_REPOSITORY?.trim();
+  const repository = env.CLIENT_GITHUB_REPOSITORY?.trim();
   if (!repository || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
-    throw new ConfigurationError("GITHUB_REPOSITORY must be owner/name");
+    throw new ConfigurationError("CLIENT_GITHUB_REPOSITORY must be owner/name");
   }
 
   const checks = parseJson("CHECKS_JSON", env.CHECKS_JSON, null);
@@ -39,7 +39,7 @@ export function loadConfig(env = process.env, cwd = process.cwd()) {
     throw new ConfigurationError("CHECKS_JSON must be an array of non-empty command argument arrays");
   }
 
-  const repositoryPath = path.resolve(env.REPOSITORY_PATH || cwd);
+  const repositoryPath = path.resolve(env.CLIENT_REPOSITORY_PATH || env.REPOSITORY_PATH || cwd);
   const stateDir = path.resolve(env.STATE_DIR || path.join(cwd, ".nightshift-agent"));
   return {
     repository,
@@ -49,6 +49,8 @@ export function loadConfig(env = process.env, cwd = process.cwd()) {
     runStorePath: path.join(stateDir, "omega-workflows.sqlite"),
     memoryPath: path.join(stateDir, "learnings.json"),
     logsDir: path.join(stateDir, "logs"),
+    reportsDir: path.join(stateDir, "reports"),
+    morningReportHours: positiveInteger("MORNING_REPORT_HOURS", env.MORNING_REPORT_HOURS, 6),
     queueLabel: env.AGENT_ISSUE_LABEL || "agent-ready",
     skippedLabel: env.AGENT_SKIPPED_LABEL || "agent-skipped",
     pullRequestLabel: env.AGENT_PR_LABEL || "agent-pr-open",

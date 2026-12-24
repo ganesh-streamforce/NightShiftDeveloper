@@ -6,6 +6,45 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createGit } from "../src/git.mjs";
 import { runCommand } from "../src/process.mjs";
 
+test("client checkout verification accepts matching fetch and push URLs", async () => {
+  const calls = [];
+  const git = createGit({
+    repository: "client/project",
+    repositoryPath: "C:/client/project",
+    commandTimeoutMs: 1000,
+    gitCommand: "git",
+    gitRemote: "origin"
+  }, async (_command, args) => {
+    calls.push(args);
+    if (args.includes("--push")) return "ssh://git@github.com/CLIENT/PROJECT.git\n";
+    return "https://github.com/client/project.git\n";
+  });
+
+  assert.equal(await git.verifyClientRepository(), true);
+  assert.deepEqual(calls, [
+    ["remote", "get-url", "--all", "origin"],
+    ["remote", "get-url", "--push", "--all", "origin"]
+  ]);
+});
+
+test("client checkout verification refuses hosting or mismatched push remotes before Git changes", async () => {
+  const calls = [];
+  const git = createGit({
+    repository: "client/project",
+    repositoryPath: "C:/hosting/service",
+    commandTimeoutMs: 1000,
+    gitCommand: "git",
+    gitRemote: "origin"
+  }, async (_command, args) => {
+    calls.push(args);
+    return "https://github.com/hosting/service.git\n";
+  });
+
+  await assert.rejects(git.verifyClientRepository(), (error) => error.code === "client_repository_mismatch");
+  assert.equal(calls.length, 2);
+  assert.equal(calls.some((args) => args[0] === "fetch" || args[0] === "worktree"), false);
+});
+
 test("issue branch planning, commit retry, and push arguments are idempotent", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "nightshift-git-test-"));
   const repositoryPath = path.join(directory, "repo");

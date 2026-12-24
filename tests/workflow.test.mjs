@@ -34,5 +34,7 @@ test("workflow checkpoints issue stages in order and ends by reporting, not merg
   assert.equal(tools.find((tool) => tool.name === "run_repository_checks").annotations, undefined);
   assert.ok(tools.some((tool) => tool.name === "push_issue_branch"));
   assert.ok(tools.some((tool) => tool.name === "open_issue_pull_request"));
+  const finishStep = workflow.steps.find((step) => step.id === "finish");
+  assert.equal(finishStep.options.arguments.summary, "{{nodes.implement.content.summary}}");
   assert.equal(JSON.stringify(workflow).toLowerCase().includes("merge"), false);
 });

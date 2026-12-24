@@ -9,6 +9,7 @@ export async function createRunLogger(logsDir, now = new Date()) {
 
   return {
     file,
+    runId,
     async write(event, fields = {}) {
       const row = {
         timestamp: new Date().toISOString(),
