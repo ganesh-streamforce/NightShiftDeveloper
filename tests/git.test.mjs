@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import os from "node:os";
+import path from "node:path";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createGit } from "../src/git.mjs";
+import { runCommand } from "../src/process.mjs";
+
+test("issue branch planning, commit retry, and push arguments are idempotent", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "nightshift-git-test-"));
+  const repositoryPath = path.join(directory, "repo");
+  const worktreesDir = path.join(directory, "worktrees");
+  await mkdir(repositoryPath);
+  try {
+    await runCommand("git", ["init", "-b", "main"], { cwd: repositoryPath });
+    await writeFile(path.join(repositoryPath, "README.md"), "test repository\n");
+    await runCommand("git", ["add", "README.md"], { cwd: repositoryPath });
+    await runCommand("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "initial"], { cwd: repositoryPath });
+
+    const calls = [];
+    const executeCommand = async (command, args, options) => {
+      calls.push(args);
+      if (args[0] === "fetch" || args[0] === "branch" || args[0] === "ls-remote") return "";
+      if (args[0] === "worktree") {
+        const worktreePath = args[args.indexOf("-b") + 2];
+        await mkdir(worktreePath, { recursive: true });
+        return "";
+      }
+      if (args[0] === "push") return "";
+      return runCommand(command, args, options);
+    };
+    const git = createGit({
+      repositoryPath,
+      worktreesDir,
+      commandTimeoutMs: 10000,
+      gitCommand: "git",
+      gitRemote: "origin"
+    }, executeCommand);
+
+    const created = await git.createIssueWorktree(42, "main");
+    assert.equal(created.branch, "autofix/issue-42");
+    assert.equal(created.worktree, path.join(worktreesDir, "issue-42"));
+    assert.ok(calls.some((args) => args[0] === "worktree" && args.includes("origin/main")));
+
+    await writeFile(path.join(repositoryPath, "fix.txt"), "safe change\n");
+    assert.deepEqual(await git.commitIssue(repositoryPath, 42), { status: "committed", reasonCode: "" });
+    assert.deepEqual(await git.commitIssue(repositoryPath, 42), { status: "committed", reasonCode: "" });
+    assert.deepEqual(await git.pushBranch(created.branch, repositoryPath), { status: "pushed", reasonCode: "" });
+    assert.deepEqual(calls.at(-1), ["push", "-u", "origin", "autofix/issue-42"]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
