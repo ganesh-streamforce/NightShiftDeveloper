@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#090d18">
+    <meta name="description" content="Sign in to NightShift.">
+    <title>Sign in · NightShift</title>
+    <link rel="stylesheet" href="login.css">
+  </head>
+  <body>
+    <main class="page-shell">
+      <div class="brand" aria-label="NightShift">
+        <span class="brand-mark" aria-hidden="true">N</span>
+        <span>NightShift</span>
+      </div>
+
+      <section class="login-card" aria-labelledby="login-title">
+        <div class="card-heading">
+          <div class="eyebrow"><span class="status-dot" aria-hidden="true"></span> YOUR WORKSPACE AWAITS</div>
+          <h1 id="login-title">Welcome back</h1>
+          <p>Sign in to pick up where you left off.</p>
+        </div>
+
+        <div class="login-fields">
+          <div class="field">
+            <label for="email">Email address</label>
+            <input id="email" name="email" type="email" placeholder="you@example.com" autocomplete="email">
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" placeholder="Enter your password" autocomplete="current-password">
+          </div>
+        </div>
+
+        <div class="options-row">
+          <label class="remember-option" for="remember">
+            <input id="remember" name="remember" type="checkbox">
+            <span class="custom-check" aria-hidden="true"></span>
+            <span>Remember me</span>
+          </label>
+          <a class="text-link" href="#forgot-password">Forgot password?</a>
+        </div>
+
+        <button class="sign-in-button" type="button">Sign in <span aria-hidden="true">→</span></button>
+        <p class="static-note" id="forgot-password">This is a static sign-in screen. Account access is not enabled.</p>
+      </section>
+
+      <footer class="page-footer">
+        <span>© 2025 NightShift</span>
+        <span class="footer-divider" aria-hidden="true">·</span>
+        <span>Make space for what matters.</span>
+      </footer>
+    </main>
+  </body>
+</html>
